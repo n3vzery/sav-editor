@@ -354,20 +354,120 @@ function canonical(value) {
   return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
 }
 
+// Numbers compare with a small tolerance. uesave does not always re-parse
+// a printed double to the exact same bits: a real CASE Settings.sav value
+// 0.9932500123977661 came back as 0.993250012397766 after encode and
+// decode, a 1 ULP shift (about 1e-16 relative). Strict string comparison
+// rejected every save of that file. The tolerance below is far above that
+// shift and far below float32 epsilon or any edit a user would make, so a
+// real value change still fails the check.
+const NUMBER_TOLERANCE = 1e-12;
+
+function numbersClose(a, b) {
+  if (a === b) return true;
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+  return Math.abs(a - b) <= NUMBER_TOLERANCE * Math.max(1, Math.abs(a), Math.abs(b));
+}
+
+// Structural comparison of two parsed JSON values. Strings, keys, array
+// order, and structure must match exactly, numbers use numbersClose.
+// Returns null when equal, otherwise the first difference found as
+// { path, expected, actual } so the error message can name it.
+function findFirstDifference(expected, actual, trail) {
+  const here = trail || '(root)';
+  const child = (key) => (trail ? trail + '.' + key : key);
+  if (typeof expected === 'number' && typeof actual === 'number') {
+    return numbersClose(expected, actual)
+      ? null
+      : { path: here, expected, actual };
+  }
+  if (
+    expected === null ||
+    actual === null ||
+    typeof expected !== 'object' ||
+    typeof actual !== 'object' ||
+    Array.isArray(expected) !== Array.isArray(actual)
+  ) {
+    return expected === actual ? null : { path: here, expected, actual };
+  }
+  if (Array.isArray(expected)) {
+    if (expected.length !== actual.length) {
+      return {
+        path: child('length'),
+        expected: expected.length,
+        actual: actual.length,
+      };
+    }
+    for (let i = 0; i < expected.length; i++) {
+      const diff = findFirstDifference(expected[i], actual[i], here + '[' + i + ']');
+      if (diff) return diff;
+    }
+    return null;
+  }
+  const keys = Object.keys(expected).sort();
+  const actualKeys = Object.keys(actual).sort();
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(actual, key)) {
+      return { path: child(key), expected: expected[key], actual: undefined };
+    }
+  }
+  for (const key of actualKeys) {
+    if (!Object.prototype.hasOwnProperty.call(expected, key)) {
+      return { path: child(key), expected: undefined, actual: actual[key] };
+    }
+  }
+  for (const key of keys) {
+    const diff = findFirstDifference(expected[key], actual[key], child(key));
+    if (diff) return diff;
+  }
+  return null;
+}
+
+function describeValue(value) {
+  if (value === undefined) return '(missing)';
+  const text = JSON.stringify(value);
+  return text.length > 120 ? text.slice(0, 117) + '...' : text;
+}
+
 // Checks that encoded bytes decode back to the same content the user saved.
 function verifyEncoded(encodedBuffer, savedText, format, options) {
   const decoded = decodeBuffer(encodedBuffer, options);
   if (isJsonKind(format.kind)) {
-    const a = canonical(JSON.parse(savedText));
-    const b = canonical(JSON.parse(decoded.text));
-    if (a !== b) {
+    const diff = findFirstDifference(
+      JSON.parse(savedText),
+      JSON.parse(decoded.text)
+    );
+    if (diff) {
       throw new Error(
-        'Round-trip check failed: the encoded file does not decode back to the JSON you saved. Original file left untouched.'
+        'Round-trip check failed: the encoded file does not decode back to the JSON you saved. ' +
+          'First difference at ' +
+          diff.path +
+          ': saved ' +
+          describeValue(diff.expected) +
+          ', decoded back ' +
+          describeValue(diff.actual) +
+          '. Original file left untouched.'
       );
     }
   } else if (decoded.text !== savedText) {
+    const savedLines = savedText.split('\n');
+    const decodedLines = decoded.text.split('\n');
+    let line = 0;
+    while (
+      line < Math.max(savedLines.length, decodedLines.length) &&
+      savedLines[line] === decodedLines[line]
+    ) {
+      line++;
+    }
     throw new Error(
-      'Round-trip check failed: the encoded file does not decode back to the text you saved. Original file left untouched.'
+      'Round-trip check failed: the encoded file does not decode back to the text you saved. ' +
+        'First difference at line ' +
+        (line + 1) +
+        ': saved ' +
+        describeValue(savedLines[line]) +
+        ', decoded back ' +
+        describeValue(decodedLines[line]) +
+        '. Original file left untouched.'
     );
   }
   return true;
@@ -414,6 +514,7 @@ module.exports = {
   decodeBuffer,
   encodeText,
   verifyEncoded,
+  findFirstDifference,
   saveFileSafely,
   resolveUesavePath,
   formatLabel,

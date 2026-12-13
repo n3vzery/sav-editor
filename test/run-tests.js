@@ -241,6 +241,56 @@ check(
   );
 }
 
+// 12. Round-trip comparison tolerance. uesave can re-parse a printed
+// double to a value 1 ULP away, which must not fail a save, while a real
+// change still fails and the error names the first differing path.
+{
+  const oneUlp = 1 + Number.EPSILON;
+  check(
+    'one ULP float shift compares equal',
+    core.findFirstDifference(
+      { root: { properties: { Sensitivity_0: oneUlp } } },
+      { root: { properties: { Sensitivity_0: 1 } } }
+    ) === null
+  );
+  check(
+    'float diff inside tolerance compares equal',
+    core.findFirstDifference({ value: 100 }, { value: 100 + 5e-11 }) === null
+  );
+  const outside = core.findFirstDifference({ value: 100 }, { value: 100 + 5e-9 });
+  check(
+    'float diff outside tolerance is reported',
+    outside !== null && outside.path === 'value',
+    outside ? outside.path : 'no diff'
+  );
+  check(
+    'string mismatch is exact, no tolerance',
+    core.findFirstDifference({ name: 'abc' }, { name: 'abd' }).path === 'name'
+  );
+  check(
+    'missing key is reported with its path',
+    core.findFirstDifference({ a: { b: 1 } }, { a: {} }).path === 'a.b'
+  );
+  let message = '';
+  try {
+    core.verifyEncoded(
+      Buffer.from('{"root":{"properties":{"Brightness_0":2}}}'),
+      '{"root":{"properties":{"Brightness_0":1}}}',
+      { kind: 'json' },
+      {}
+    );
+  } catch (err) {
+    message = err.message;
+  }
+  check(
+    'round-trip error names first differing path and values',
+    message.includes('root.properties.Brightness_0') &&
+      message.includes('saved 1') &&
+      message.includes('decoded back 2'),
+    message
+  );
+}
+
 console.log('');
 console.log('Result: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed === 0 ? 0 : 1);
