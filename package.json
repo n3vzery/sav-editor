@@ -6,6 +6,14 @@
     "onCommand:savEditor.downloadUesave",
     "onCommand:savEditor.locateUesave"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
   "categories": [
     "Other"
   ],
@@ -90,7 +98,7 @@
   "main": "./extension.js",
   "name": "sav-editor",
   "publisher": "n3vzery",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": {
     "type": "git",
     "url": "https://github.com/n3vzery/sav-editor.git"

@@ -6,15 +6,15 @@ Repository: https://github.com/n3vzery/sav-editor
 
 ## Install in VSCodium
 
-Download `sav-editor-0.1.0.vsix` from the [latest release](https://github.com/n3vzery/sav-editor/releases), then from a terminal:
+Download `sav-editor-0.1.1.vsix` from the [latest release](https://github.com/n3vzery/sav-editor/releases), then from a terminal:
 
 ```
-codium --install-extension sav-editor-0.1.0.vsix
+codium --install-extension sav-editor-0.1.1.vsix
 ```
 
-Or in the editor: open the Extensions view (`Ctrl+Shift+X`), click the `...` menu at the top of the view, choose "Install from VSIX...", and pick `sav-editor-0.1.0.vsix`.
+Or in the editor: open the Extensions view (`Ctrl+Shift+X`), click the `...` menu at the top of the view, choose "Install from VSIX...", and pick `sav-editor-0.1.1.vsix`.
 
-For VS Code the same works with `code --install-extension sav-editor-0.1.0.vsix`.
+For VS Code the same works with `code --install-extension sav-editor-0.1.1.vsix`.
 
 ## How to use
 

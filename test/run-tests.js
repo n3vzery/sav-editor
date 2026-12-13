@@ -212,6 +212,35 @@ check(
   check('missing uesave gives instructions', /uesave binary not found/.test(message));
 }
 
+// 11. Manifest regression checks. Without untrustedWorkspaces support the
+// extension stays disabled in Restricted Mode and its custom editor never
+// appears in the editor picker, which is how v0.1.0 shipped broken.
+{
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(extensionPath, 'package.json'), 'utf8')
+  );
+  const capabilities = manifest.capabilities || {};
+  check(
+    'manifest supports untrusted workspaces',
+    Boolean(capabilities.untrustedWorkspaces) &&
+      capabilities.untrustedWorkspaces.supported === true
+  );
+  check(
+    'manifest declares no virtual workspace support',
+    Boolean(capabilities.virtualWorkspaces) &&
+      capabilities.virtualWorkspaces.supported === false
+  );
+  // vsce package names the output <name>-<version>.vsix, and the README
+  // install command must point at that exact file.
+  const vsixName = manifest.name + '-' + manifest.version + '.vsix';
+  const readme = fs.readFileSync(path.join(extensionPath, 'README.md'), 'utf8');
+  check(
+    'version matches VSIX name in README',
+    /^\d+\.\d+\.\d+$/.test(manifest.version) && readme.includes(vsixName),
+    vsixName
+  );
+}
+
 console.log('');
 console.log('Result: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed === 0 ? 0 : 1);
