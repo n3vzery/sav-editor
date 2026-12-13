@@ -1,0 +1,107 @@
+{
+  "activationEvents": [
+    "onCustomEditor:savEditor.sav",
+    "onCommand:savEditor.openAsJson",
+    "onCommand:savEditor.openWithHexEditor",
+    "onCommand:savEditor.downloadUesave",
+    "onCommand:savEditor.locateUesave"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "category": "SAV Editor",
+        "command": "savEditor.openAsJson",
+        "title": "Open as Decoded JSON/Text"
+      },
+      {
+        "category": "SAV Editor",
+        "command": "savEditor.openWithHexEditor",
+        "title": "Open in Hex Editor"
+      },
+      {
+        "category": "SAV Editor",
+        "command": "savEditor.downloadUesave",
+        "title": "Download uesave (open release page)"
+      },
+      {
+        "category": "SAV Editor",
+        "command": "savEditor.locateUesave",
+        "title": "Locate uesave binary"
+      }
+    ],
+    "configuration": {
+      "properties": {
+        "savEditor.backupOnSave": {
+          "default": true,
+          "description": "Copy the current file to <file>.bak before replacing it on save.",
+          "type": "boolean"
+        },
+        "savEditor.uesavePath": {
+          "default": "",
+          "description": "Path to a uesave binary. Empty means: use the bundled binary for your platform, then search PATH.",
+          "type": "string"
+        }
+      },
+      "title": "SAV Editor"
+    },
+    "customEditors": [
+      {
+        "displayName": "SAV Editor: Auto Decode",
+        "priority": "default",
+        "selector": [
+          {
+            "filenamePattern": "*.sav"
+          }
+        ],
+        "viewType": "savEditor.sav"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "savEditor.openAsJson",
+          "group": "navigation",
+          "when": "resourceExtname == .sav"
+        },
+        {
+          "command": "savEditor.openWithHexEditor",
+          "group": "navigation",
+          "when": "resourceExtname == .sav"
+        }
+      ]
+    }
+  },
+  "description": "Open .sav files as readable editable JSON or text, with automatic format detection (Unreal GVAS, gzip/zlib wrapped GVAS, JSON, INI, XML) and safe save back to binary.",
+  "displayName": "SAV Editor: Auto Decode",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "keywords": [
+    "sav",
+    "gvas",
+    "unreal",
+    "save editor",
+    "game save"
+  ],
+  "license": "MIT",
+  "main": "./extension.js",
+  "name": "sav-editor",
+  "publisher": "n3vzery",
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/n3vzery/sav-editor.git"
+  },
+  "homepage": "https://github.com/n3vzery/sav-editor",
+  "bugs": {
+    "url": "https://github.com/n3vzery/sav-editor/issues"
+  },
+  "scripts": {
+    "fetch-uesave": "node scripts/fetch-uesave.js --platform all",
+    "test": "node test/run-tests.js && node test/extension-smoke.js",
+    "package": "npx --yes @vscode/vsce package"
+  }
+}

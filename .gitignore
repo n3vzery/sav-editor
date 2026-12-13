@@ -1,0 +1,5 @@
+*.vsix
+node_modules/
+.tmp/
+bin/*/uesave
+bin/*/uesave.exe

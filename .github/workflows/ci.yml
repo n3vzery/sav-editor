@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Fetch bundled uesave binaries
+        run: node scripts/fetch-uesave.js --platform all
+      - name: Run tests
+        run: |
+          node test/run-tests.js
+          node test/extension-smoke.js
+      - name: Package VSIX
+        run: npx --yes @vscode/vsce package
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sav-editor-vsix
+          path: "*.vsix"
