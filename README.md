@@ -100,6 +100,16 @@ npx @vscode/vsce package
 
 `npm test` runs the core tests against a real GVAS fixture and a smoke test of `extension.js` with a stubbed `vscode` module. The second command produces `sav-editor-0.1.1.vsix`.
 
+## Donations
+
+If this project helped you, you can support its development:
+
+- **Solana**: `E61oCnHN6LX6C8sperR9qwTnfV4LNVAikeUDgduo5fTz`
+- **Ethereum**: `0xE842619E0AfF13F6440d6a2813a36273265fd7C8`
+- **Bitcoin**: `bc1qajqs67eut9zjm2s07rpxkp0xqynchmhuu4vprs`
+- **TON**: `UQBj3WVzC-SpWNS1vVeEk8HTo9m_ZpgQ0aVdHB5CQLRtjYLr`
+- **USDT (TRC20)**: `TBDtLigEyPxVyRsbPvbS3Wpq33ZQ3ErrcQ`
+
 ## License
 
 MIT, see [LICENSE](LICENSE). GVAS decoding and encoding uses [uesave](https://github.com/trumank/uesave) by Truman Kilen, also MIT under its own license text, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
