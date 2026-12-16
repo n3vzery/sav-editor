@@ -8,16 +8,16 @@ A VSCodium and VS Code extension that opens `.sav` game saves as readable JSON o
 
 ## Install
 
-Download `sav-editor-0.1.1.vsix` from the [latest release](https://github.com/n3vzery/sav-editor/releases), then run:
+Download `sav-editor-0.1.2.vsix` from the [latest release](https://github.com/n3vzery/sav-editor/releases), then run:
 
 ```sh
-codium --install-extension sav-editor-0.1.1.vsix
+codium --install-extension sav-editor-0.1.2.vsix
 ```
 
 VS Code takes the same file:
 
 ```sh
-code --install-extension sav-editor-0.1.1.vsix
+code --install-extension sav-editor-0.1.2.vsix
 ```
 
 Upgrading an older install: add `--force` to either command. You can also install from the editor: Extensions view (`Ctrl+Shift+X`), `...` menu at the top of the view, "Install from VSIX...", pick the file.
@@ -98,7 +98,7 @@ npm test
 npx @vscode/vsce package
 ```
 
-`npm test` runs the core tests against a real GVAS fixture and a smoke test of `extension.js` with a stubbed `vscode` module. The second command produces `sav-editor-0.1.1.vsix`.
+`npm test` runs the core tests against a real GVAS fixture and a smoke test of `extension.js` with a stubbed `vscode` module. The second command produces `sav-editor-0.1.2.vsix`.
 
 ## Donations
 

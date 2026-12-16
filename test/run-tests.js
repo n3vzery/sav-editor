@@ -239,6 +239,18 @@ check(
     /^\d+\.\d+\.\d+$/.test(manifest.version) && readme.includes(vsixName),
     vsixName
   );
+  // Marketplace listings need an icon, and vsce fails packaging when the
+  // manifest icon path does not exist.
+  const iconPath = manifest.icon
+    ? path.join(extensionPath, manifest.icon)
+    : '';
+  check(
+    'manifest icon file exists',
+    Boolean(manifest.icon) &&
+      fs.existsSync(iconPath) &&
+      fs.statSync(iconPath).size > 0,
+    manifest.icon || 'no icon field'
+  );
 }
 
 // 12. Round-trip comparison tolerance. uesave can re-parse a printed
