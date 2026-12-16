@@ -1,0 +1,69 @@
+name: Publish to Open VSX
+
+# Publishes the extension to Open VSX (the registry VSCodium searches).
+#
+# One-time setup, done by the repository owner:
+#   1. Create an Eclipse Foundation account with GitHub Username n3vzery.
+#   2. Sign the Open VSX Publisher Agreement at open-vsx.org.
+#   3. Generate an access token at open-vsx.org, Settings, Access Tokens.
+#   4. Add the token as the repository secret OVSX_PAT. Never commit it
+#      and never paste it into chat or issues.
+#
+# Then publish by pushing a version tag matching package.json, for
+# example v0.1.2, or by running this workflow manually. The namespace
+# n3vzery is created on the first run if it does not exist yet.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check Open VSX token secret
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "OVSX_PAT secret is missing."
+            echo "Create an Eclipse Foundation account with GitHub Username n3vzery,"
+            echo "sign the Open VSX Publisher Agreement, generate an access token"
+            echo "at open-vsx.org, and add it as the repository secret OVSX_PAT."
+            exit 1
+          fi
+      - name: Verify tag matches package version
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $version."
+            exit 1
+          fi
+      - name: Fetch bundled uesave binaries
+        run: node scripts/fetch-uesave.js --platform all
+      - name: Run tests
+        run: |
+          node test/run-tests.js
+          node test/extension-smoke.js
+      - name: Package VSIX
+        run: npx --yes @vscode/vsce package
+      - name: Create Open VSX namespace if needed
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          npx --yes ovsx create-namespace n3vzery -p "$OVSX_PAT" \
+            || echo "Namespace n3vzery may already exist, continuing to publish."
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx --yes ovsx publish ./*.vsix -p "$OVSX_PAT"
