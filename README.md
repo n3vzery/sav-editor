@@ -8,6 +8,14 @@ A VSCodium and VS Code extension that opens `.sav` game saves as readable JSON o
 
 ## Install
 
+In VSCodium, search for **SAV Editor** in the Extensions view, or run:
+
+```sh
+codium --install-extension n3vzery.sav-editor
+```
+
+The extension is published on [Open VSX](https://open-vsx.org/extension/n3vzery/sav-editor), which is the registry VSCodium searches. It is not on the VS Code Marketplace yet, so VS Code users install the release file below.
+
 Download `sav-editor-0.1.2.vsix` from the [latest release](https://github.com/n3vzery/sav-editor/releases), then run:
 
 ```sh
@@ -22,7 +30,7 @@ code --install-extension sav-editor-0.1.2.vsix
 
 Upgrading an older install: add `--force` to either command. You can also install from the editor: Extensions view (`Ctrl+Shift+X`), `...` menu at the top of the view, "Install from VSIX...", pick the file.
 
-The extension is not on Open VSX or the VS Code Marketplace yet, so the release VSIX is the only install path for now. It works in Restricted Mode, no need to trust the folder first.
+It works in Restricted Mode, no need to trust the folder first.
 
 ## Supported editors and platforms
 
