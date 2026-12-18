@@ -2,6 +2,13 @@
 
 All notable changes to the SAV Editor: Auto Decode extension are documented here.
 
+## [0.3.0] - 2026-12-18
+
+- The format core is now Rust compiled to WebAssembly. Detection, GVAS decode and encode through the uesave 0.7.1 library, gzip and zlib wrappers, JSON validation and the round-trip check all run in one `sav_core.wasm` file. The bundled uesave binaries for Windows and Linux are gone, no child process is spawned, and the extension now runs the same on every platform, including rscode.
+- Removed the `savEditor.uesavePath` setting and the Download uesave and Locate uesave binary commands, they have nothing left to configure. The decode error panel shows the exact error and the typeHints hint instead of download buttons.
+- Decode warnings for guessed Map and Set struct types are now derived from the decoded document, since the library warning channel does not exist inside WebAssembly.
+- Editor UI unchanged: syntax highlighting, line numbers, search, Properties button, explicit monospace stack.
+
 ## [0.2.1] - 2026-12-18
 
 - Fixed the editor font falling back to a proportional UI font when the webview editor font variable was empty or invalid. The editor, syntax highlighting layer and line number gutter now use an explicit monospace stack (Consolas, Cascadia Mono, Cascadia Code, JetBrains Mono, DejaVu Sans Mono, Courier New, monospace) at 13px, identical on every layer so highlighting stays aligned with the text.
