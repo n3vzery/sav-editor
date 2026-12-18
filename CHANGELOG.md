@@ -2,6 +2,10 @@
 
 All notable changes to the SAV Editor: Auto Decode extension are documented here.
 
+## [0.3.1] - 2026-12-18
+
+- Fixed paste not working in the editor, reported from rscode where the webview never delivers a native paste into the textarea. Copy, cut and paste now go through a clipboard bridge in the extension host (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, plus Shift+Insert, Ctrl+Insert and Shift+Delete), scoped to the editor so the search box keeps native behavior. Cut deletes the selection only after the clipboard write succeeds, paste into a read-only or undecodable file is refused with the reason in the status line, and a native paste event is still handled without double inserting.
+
 ## [0.3.0] - 2026-12-18
 
 - The format core is now Rust compiled to WebAssembly. Detection, GVAS decode and encode through the uesave 0.7.1 library, gzip and zlib wrappers, JSON validation and the round-trip check all run in one `sav_core.wasm` file. The bundled uesave binaries for Windows and Linux are gone, no child process is spawned, and the extension now runs the same on every platform, including rscode.

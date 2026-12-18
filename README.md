@@ -16,16 +16,16 @@ codium --install-extension n3vzery.sav-editor
 
 The extension is published on [Open VSX](https://open-vsx.org/extension/n3vzery/sav-editor), which is the registry VSCodium searches. It is not on the VS Code Marketplace yet, so VS Code users install the release file below.
 
-Download `sav-editor-0.3.0.vsix` from the [latest release](https://github.com/n3vzery/sav-editor/releases), then run:
+Download `sav-editor-0.3.1.vsix` from the [latest release](https://github.com/n3vzery/sav-editor/releases), then run:
 
 ```sh
-codium --install-extension sav-editor-0.3.0.vsix
+codium --install-extension sav-editor-0.3.1.vsix
 ```
 
 VS Code takes the same file:
 
 ```sh
-code --install-extension sav-editor-0.3.0.vsix
+code --install-extension sav-editor-0.3.1.vsix
 ```
 
 Upgrading an older install: add `--force` to either command. You can also install from the editor: Extensions view (`Ctrl+Shift+X`), `...` menu at the top of the view, "Install from VSIX...", pick the file.
@@ -43,7 +43,7 @@ It works in Restricted Mode, no need to trust the folder first.
 2. Edit values. The tab shows the usual dirty dot while there are unsaved edits.
 3. Press `Ctrl+S` to write the file back in its original format.
 
-Decoded JSON is syntax highlighted with line numbers, in light and dark themes alike. `Ctrl+F` searches inside the decoded content, Enter and Shift+Enter jump between matches, and the Properties button jumps straight to the `root.properties` object where the actual save values live. The toolbar also has Format JSON, Validate, Revert, and Open in Hex Editor buttons. Raw bytes stay one step away: right-click the file, "Open With...", "Hex Editor" (that editor comes from the separate `ms-vscode.hexeditor` extension). "Open With..." then "SAV Editor: Auto Decode" brings the decoded view back.
+Decoded JSON is syntax highlighted with line numbers, in light and dark themes alike. `Ctrl+F` searches inside the decoded content, Enter and Shift+Enter jump between matches, and the Properties button jumps straight to the `root.properties` object where the actual save values live. Copy, cut and paste (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`) work through the editor clipboard, so pasting a whole edited JSON back in is fine. The toolbar also has Format JSON, Validate, Revert, and Open in Hex Editor buttons. Raw bytes stay one step away: right-click the file, "Open With...", "Hex Editor" (that editor comes from the separate `ms-vscode.hexeditor` extension). "Open With..." then "SAV Editor: Auto Decode" brings the decoded view back.
 
 Commands, from the Command Palette:
 
@@ -98,7 +98,7 @@ npm test
 npm run package
 ```
 
-`npm test` rebuilds the wasm core, runs the core tests against a real GVAS fixture, and runs a smoke test of `extension.js` with a stubbed `vscode` module. Rust unit tests run with `cargo test` in `rust/`. `npm run package` rebuilds the core and produces `sav-editor-0.3.0.vsix`. The built `.wasm` is not committed to git, it is always rebuilt from the current Rust sources before testing and packaging, so a stale core cannot ship by accident. See [rust/README.md](rust/README.md) for the core boundary design.
+`npm test` rebuilds the wasm core, runs the core tests against a real GVAS fixture, and runs a smoke test of `extension.js` with a stubbed `vscode` module. Rust unit tests run with `cargo test` in `rust/`. `npm run package` rebuilds the core and produces `sav-editor-0.3.1.vsix`. The built `.wasm` is not committed to git, it is always rebuilt from the current Rust sources before testing and packaging, so a stale core cannot ship by accident. See [rust/README.md](rust/README.md) for the core boundary design.
 
 ## Donations
 
