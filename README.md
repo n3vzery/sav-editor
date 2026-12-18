@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/github/license/n3vzery/sav-editor?style=flat)](LICENSE) [![CI](https://img.shields.io/github/actions/workflow/status/n3vzery/sav-editor/ci.yml?style=flat&label=CI)](https://github.com/n3vzery/sav-editor/actions/workflows/ci.yml)
 
-A VSCodium and VS Code extension that opens `.sav` game saves as readable JSON or text instead of hex. Click a save file, edit a value, press `Ctrl+S`, and the extension encodes it back to the original binary format.
+A VSCodium and VS Code extension that opens `.sav` and `.save` game saves as readable JSON or text instead of hex. Click a save file, edit a value, press `Ctrl+S`, and the extension encodes it back to the original binary format.
 
 <!-- screenshot:hero | type=browser-ext | description=A decoded Unreal GVAS save open in VSCodium, JSON visible with the SAV Editor toolbar above it | priority=SHOULD | format=png -->
 
@@ -16,16 +16,16 @@ codium --install-extension n3vzery.sav-editor
 
 The extension is published on [Open VSX](https://open-vsx.org/extension/n3vzery/sav-editor), which is the registry VSCodium searches. It is not on the VS Code Marketplace yet, so VS Code users install the release file below.
 
-Download `sav-editor-0.1.2.vsix` from the [latest release](https://github.com/n3vzery/sav-editor/releases), then run:
+Download `sav-editor-0.2.0.vsix` from the [latest release](https://github.com/n3vzery/sav-editor/releases), then run:
 
 ```sh
-codium --install-extension sav-editor-0.1.2.vsix
+codium --install-extension sav-editor-0.2.0.vsix
 ```
 
 VS Code takes the same file:
 
 ```sh
-code --install-extension sav-editor-0.1.2.vsix
+code --install-extension sav-editor-0.2.0.vsix
 ```
 
 Upgrading an older install: add `--force` to either command. You can also install from the editor: Extensions view (`Ctrl+Shift+X`), `...` menu at the top of the view, "Install from VSIX...", pick the file.
@@ -40,11 +40,11 @@ It works in Restricted Mode, no need to trust the folder first.
 
 ## How to use
 
-1. Click any `.sav` file. It opens decoded, with the detected format in the toolbar, for example `GVAS, UE5+Release-5.5`.
+1. Click any `.sav` or `.save` file. It opens decoded, with the detected format in the toolbar, for example `GVAS, UE5+Release-5.5`.
 2. Edit values. The tab shows the usual dirty dot while there are unsaved edits.
 3. Press `Ctrl+S` to write the file back in its original format.
 
-The toolbar has Format JSON, Validate, Revert, and Open in Hex Editor buttons. Raw bytes stay one step away: right-click the file, "Open With...", "Hex Editor" (that editor comes from the separate `ms-vscode.hexeditor` extension). "Open With..." then "SAV Editor: Auto Decode" brings the decoded view back.
+Decoded JSON is syntax highlighted with line numbers, in light and dark themes alike. `Ctrl+F` searches inside the decoded content, Enter and Shift+Enter jump between matches, and the Properties button jumps straight to the `root.properties` object where the actual save values live. The toolbar also has Format JSON, Validate, Revert, and Open in Hex Editor buttons. Raw bytes stay one step away: right-click the file, "Open With...", "Hex Editor" (that editor comes from the separate `ms-vscode.hexeditor` extension). "Open With..." then "SAV Editor: Auto Decode" brings the decoded view back.
 
 Commands, from the Command Palette:
 
@@ -81,13 +81,14 @@ On any failure the original file stays untouched and the exact error is shown. T
 |---------|---------|--------------|
 | `savEditor.uesavePath` | empty | Path to a uesave binary. Empty means the bundled binary for your platform, then `PATH`. |
 | `savEditor.backupOnSave` | `true` | Copy the current file to `<file>.bak` before replacing it on save. |
+| `savEditor.typeHints` | empty | Type hints passed to uesave on decode, for Map and Set struct types the save file does not store. Each entry is one uesave type argument, for example `".EnemiesKilled.Key=Guid"`. Reopen the file after changing this. |
 
 ## Limitations
 
 - Encrypted saves that need a game-specific key, and saves with game-specific checksums, are not supported. They fail to decode with the error shown, or fall back to the read-only unknown view.
-- GVAS files do not store the struct type inside Map and Set properties. uesave guesses the type and the editor shows its warning above the JSON. A wrong guess can fail decoding or misread values, so check Map and Set values before saving and keep the `.bak` backup.
-- The editor is a plain text area: no syntax highlighting, folding, or find-and-replace beyond the basics. For heavy editing, copy the JSON into a normal editor tab and paste it back.
-- Very large saves decode to very large JSON, and the text area gets slow with multi-megabyte text.
+- GVAS files do not store the struct type inside Map and Set properties. uesave guesses the type and the editor shows its warning above the JSON. A wrong guess can fail decoding or misread values, so check Map and Set values before saving and keep the `.bak` backup. When the guess is wrong, set `savEditor.typeHints` with the real type, for example `".EnemiesKilled.Key=Guid"`, and reopen the file.
+- No code folding or find-and-replace yet. Search finds and selects matches, replacing is manual. For heavy editing, copy the JSON into a normal editor tab and paste it back.
+- Very large saves decode to very large JSON. Syntax highlighting switches off above a size threshold, with a note in the status line, and multi-megabyte text still gets slow to edit.
 
 ## Build from source
 
@@ -106,7 +107,7 @@ npm test
 npx @vscode/vsce package
 ```
 
-`npm test` runs the core tests against a real GVAS fixture and a smoke test of `extension.js` with a stubbed `vscode` module. The second command produces `sav-editor-0.1.2.vsix`.
+`npm test` runs the core tests against a real GVAS fixture and a smoke test of `extension.js` with a stubbed `vscode` module. The second command produces `sav-editor-0.2.0.vsix`.
 
 ## Donations
 
