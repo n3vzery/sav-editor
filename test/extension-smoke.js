@@ -126,6 +126,25 @@ async function main() {
   const panel = fakePanel();
   await provider.resolveCustomEditor(document, panel);
   check('webview html set', panel.webview.html.includes('SAV Editor') && panel.webview.html.includes('Format JSON'));
+  check(
+    'webview has search, highlight layer, gutter and properties button',
+    panel.webview.html.includes('id="searchInput"') &&
+      panel.webview.html.includes('id="searchCount"') &&
+      panel.webview.html.includes('id="highlightCode"') &&
+      panel.webview.html.includes('id="gutter"') &&
+      panel.webview.html.includes('id="propertiesBtn"')
+  );
+  check(
+    'webview CSP intact with nonce script',
+    panel.webview.html.includes('Content-Security-Policy') &&
+      panel.webview.html.includes("default-src 'none'") &&
+      /<script nonce="[A-Za-z0-9]{32}">/.test(panel.webview.html)
+  );
+  check(
+    'webview escapes content before highlight innerHTML',
+    panel.webview.html.includes('escapeHtml') &&
+      panel.webview.html.includes('highlightJson')
+  );
   await panel.messageHandler({ type: 'ready' });
   const init = panel.posted.find((m) => m.type === 'init');
   check('init message sent with label', !!init && /GVAS/.test(init.label), init && init.label);

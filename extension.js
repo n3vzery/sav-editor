@@ -16,6 +16,7 @@ function getSettings() {
   return {
     uesavePathSetting: config.get('uesavePath', ''),
     backupOnSave: config.get('backupOnSave', true),
+    typeHints: config.get('typeHints', []),
   };
 }
 
@@ -73,7 +74,8 @@ class SavEditorProvider {
   decodeFile(uri) {
     const buffer = fs.readFileSync(uri.fsPath);
     const uesavePath = resolveUesave(this.context);
-    return core.decodeBuffer(buffer, { uesavePath });
+    const { typeHints } = getSettings();
+    return core.decodeBuffer(buffer, { uesavePath, typeHints });
   }
 
   async openCustomDocument(uri, openContext) {
@@ -169,12 +171,13 @@ class SavEditorProvider {
     if (!document.editable) {
       throw new Error('Unknown binary format: saving is disabled for this file.');
     }
-    const { backupOnSave } = getSettings();
+    const { backupOnSave, typeHints } = getSettings();
     const uesavePath = resolveUesave(this.context);
     // Throws on any failure; the original file stays untouched in that case,
     // and VS Code shows the error and keeps the tab dirty.
     const result = core.saveFileSafely(destination.fsPath, document.text, document.format, {
       uesavePath,
+      typeHints,
       backup: backupOnSave,
     });
     document.savedText = document.text;
@@ -327,6 +330,25 @@ function getWebviewHtml(webview) {
     color: var(--vscode-editor-foreground);
     font-family: var(--vscode-font-family);
     font-size: var(--vscode-font-size);
+    --sav-key: #9cdcfe;
+    --sav-string: #ce9178;
+    --sav-number: #b5cea8;
+    --sav-literal: #569cd6;
+    --sav-punct: #d4d4d4;
+  }
+  body.vscode-light {
+    --sav-key: #0451a5;
+    --sav-string: #a31515;
+    --sav-number: #098658;
+    --sav-literal: #0000ff;
+    --sav-punct: #383a42;
+  }
+  body.vscode-high-contrast {
+    --sav-key: #9cdcfe;
+    --sav-string: #f2c94c;
+    --sav-number: #b5cea8;
+    --sav-literal: #569cd6;
+    --sav-punct: #ffffff;
   }
   #toolbar {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -345,6 +367,16 @@ function getWebviewHtml(webview) {
   }
   button:hover { background: var(--vscode-button-secondaryHoverBackground); }
   button:disabled { opacity: 0.45; cursor: default; }
+  #searchBox { display: flex; align-items: center; gap: 6px; }
+  #searchInput {
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+    border-radius: 3px; padding: 3px 8px; width: 170px;
+    font-family: inherit; font-size: inherit; outline: none;
+  }
+  #searchInput:focus { border-color: var(--vscode-focusBorder); }
+  #searchCount { opacity: 0.85; min-width: 64px; }
   #errorBox {
     display: none; padding: 12px; white-space: pre-wrap;
     color: var(--vscode-errorForeground);
@@ -355,16 +387,47 @@ function getWebviewHtml(webview) {
     border-bottom: 1px solid var(--vscode-panel-border);
     color: var(--vscode-editorWarning-foreground);
   }
-  #editor {
-    flex: 1; width: 100%; box-sizing: border-box; resize: none; border: none; outline: none;
-    padding: 10px;
-    background: var(--vscode-editor-background);
-    color: var(--vscode-editor-foreground);
+  #editorWrap { flex: 1; display: flex; min-height: 0; }
+  #gutter {
+    overflow: hidden; flex: none; box-sizing: border-box;
+    padding: 10px 8px 10px 10px; text-align: right; user-select: none;
+    color: var(--vscode-editorLineNumber-foreground, #858585);
+    border-right: 1px solid var(--vscode-panel-border);
     font-family: var(--vscode-editor-font-family, monospace);
     font-size: var(--vscode-editor-font-size, 13px);
-    line-height: 1.45;
+    line-height: 1.45; white-space: pre;
+  }
+  #editorStack { position: relative; flex: 1; min-width: 0; }
+  #highlight {
+    position: absolute; inset: 0; margin: 0; overflow: hidden;
+    pointer-events: none;
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: var(--vscode-editor-font-size, 13px);
+    line-height: 1.45; tab-size: 2;
+  }
+  #highlightCode {
+    display: block; padding: 10px; white-space: pre;
+    font-family: inherit; font-size: inherit; line-height: inherit;
+  }
+  .tok-key { color: var(--sav-key); }
+  .tok-string { color: var(--sav-string); }
+  .tok-number { color: var(--sav-number); }
+  .tok-literal { color: var(--sav-literal); }
+  .tok-punct { color: var(--sav-punct); }
+  #editor {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    box-sizing: border-box; resize: none; border: none; outline: none;
+    padding: 10px; margin: 0;
+    background: transparent;
+    color: var(--vscode-editor-foreground);
+    caret-color: var(--vscode-editor-foreground);
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: var(--vscode-editor-font-size, 13px);
+    line-height: 1.45; tab-size: 2;
     white-space: pre; overflow: auto;
   }
+  #editor.highlighting { color: transparent; }
+  #editor::selection { background: var(--vscode-editor-selectionBackground); }
 </style>
 </head>
 <body>
@@ -372,6 +435,11 @@ function getWebviewHtml(webview) {
     <span id="formatLabel">Loading...</span>
     <span id="status"></span>
     <span class="spacer"></span>
+    <span id="searchBox">
+      <input id="searchInput" type="text" placeholder="Search (Ctrl+F)" aria-label="Search in decoded content">
+      <span id="searchCount"></span>
+    </span>
+    <button id="propertiesBtn" type="button">Properties</button>
     <button id="formatBtn" type="button">Format JSON</button>
     <button id="validateBtn" type="button">Validate</button>
     <button id="revertBtn" type="button">Revert</button>
@@ -379,21 +447,44 @@ function getWebviewHtml(webview) {
   </div>
   <div id="warnings"></div>
   <div id="errorBox"></div>
-  <textarea id="editor" spellcheck="false" wrap="off" aria-label="Decoded save file content"></textarea>
+  <div id="editorWrap">
+    <div id="gutter" aria-hidden="true">1</div>
+    <div id="editorStack">
+      <pre id="highlight" aria-hidden="true"><code id="highlightCode"></code></pre>
+      <textarea id="editor" spellcheck="false" wrap="off" aria-label="Decoded save file content"></textarea>
+    </div>
+  </div>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
   const editor = document.getElementById('editor');
+  const editorWrap = document.getElementById('editorWrap');
+  const gutter = document.getElementById('gutter');
+  const highlight = document.getElementById('highlight');
+  const highlightCode = document.getElementById('highlightCode');
   const formatLabel = document.getElementById('formatLabel');
   const status = document.getElementById('status');
   const warningsBox = document.getElementById('warnings');
   const errorBox = document.getElementById('errorBox');
+  const searchInput = document.getElementById('searchInput');
+  const searchCount = document.getElementById('searchCount');
+  const propertiesBtn = document.getElementById('propertiesBtn');
   const formatBtn = document.getElementById('formatBtn');
   const validateBtn = document.getElementById('validateBtn');
   const revertBtn = document.getElementById('revertBtn');
   const hexBtn = document.getElementById('hexBtn');
   let kind = 'unknown';
   let editable = false;
+  let hasError = false;
   let editTimer = null;
+  let renderQueued = false;
+  let highlightNote = '';
+  let searchMatches = [];
+  let searchIndex = -1;
+
+  // Above this size the highlight layer is skipped, a multi-megabyte JSON
+  // would otherwise re-tokenize on every keystroke and freeze the editor.
+  const HIGHLIGHT_MAX_CHARS = 600000;
+  const HIGHLIGHT_MAX_LINES = 30000;
 
   function isJsonKind() {
     return kind === 'gvas' || kind === 'gzip-gvas' || kind === 'zlib-gvas' || kind === 'json';
@@ -401,8 +492,156 @@ function getWebviewHtml(webview) {
 
   function refreshButtons() {
     formatBtn.disabled = !editable || !isJsonKind();
-    validateBtn.disabled = !isJsonKind();
+    validateBtn.disabled = !isJsonKind() || hasError;
     revertBtn.disabled = !editable;
+    propertiesBtn.disabled = hasError;
+  }
+
+  function escapeHtml(text) {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function highlightGap(text) {
+    return escapeHtml(text).replace(/([{}\\[\\],:])/g, '<span class="tok-punct">$1</span>');
+  }
+
+  // Small JSON tokenizer. Every piece of file content is escaped before it
+  // reaches innerHTML, so save data cannot inject markup into the webview.
+  function highlightJson(text) {
+    const pattern = /("(?:\\\\.|[^"\\\\])*")(\\s*:)?|-?\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b|\\btrue\\b|\\bfalse\\b|\\bnull\\b/g;
+    let html = '';
+    let last = 0;
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+      html += highlightGap(text.slice(last, match.index));
+      const token = match[0];
+      if (match[1] !== undefined) {
+        const cls = match[2] !== undefined ? 'tok-key' : 'tok-string';
+        html += '<span class="' + cls + '">' + escapeHtml(match[1]) + '</span>';
+        if (match[2] !== undefined) html += highlightGap(match[2]);
+      } else if (token === 'true' || token === 'false' || token === 'null') {
+        html += '<span class="tok-literal">' + token + '</span>';
+      } else {
+        html += '<span class="tok-number">' + token + '</span>';
+      }
+      last = match.index + token.length;
+    }
+    html += highlightGap(text.slice(last));
+    return html;
+  }
+
+  function syncScroll() {
+    highlight.scrollTop = editor.scrollTop;
+    highlight.scrollLeft = editor.scrollLeft;
+    gutter.scrollTop = editor.scrollTop;
+  }
+
+  function render() {
+    const text = editor.value;
+    const lineCount = text === '' ? 1 : text.split('\\n').length;
+    let numbers = '';
+    for (let i = 1; i <= lineCount; i++) numbers += i + '\\n';
+    gutter.textContent = numbers;
+    const digits = String(lineCount).length;
+    gutter.style.width = (digits * 9 + 26) + 'px';
+
+    const tooLarge = text.length > HIGHLIGHT_MAX_CHARS || lineCount > HIGHLIGHT_MAX_LINES;
+    if (isJsonKind() && !tooLarge) {
+      // Trailing newline keeps the last line height in sync with the textarea.
+      highlightCode.innerHTML = highlightJson(text) + '\\n';
+      highlight.style.display = 'block';
+      editor.classList.add('highlighting');
+      highlightNote = '';
+    } else {
+      highlightCode.innerHTML = '';
+      highlight.style.display = 'none';
+      editor.classList.remove('highlighting');
+      highlightNote = isJsonKind() && tooLarge
+        ? ' Syntax highlighting is off for this large file.'
+        : '';
+    }
+    syncScroll();
+  }
+
+  function queueRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => {
+      renderQueued = false;
+      render();
+    });
+  }
+
+  function lineHeightPx() {
+    const style = getComputedStyle(editor);
+    const parsed = parseFloat(style.lineHeight);
+    if (parsed > 0) return parsed;
+    return (parseFloat(style.fontSize) || 13) * 1.45;
+  }
+
+  function scrollToIndex(index) {
+    const before = editor.value.slice(0, index);
+    const line = before.split('\\n').length - 1;
+    const column = index - (before.lastIndexOf('\\n') + 1);
+    const fontSize = parseFloat(getComputedStyle(editor).fontSize) || 13;
+    editor.scrollTop = Math.max(0, line * lineHeightPx() - editor.clientHeight / 3);
+    editor.scrollLeft = Math.max(0, column * fontSize * 0.6 - editor.clientWidth / 3);
+    syncScroll();
+  }
+
+  function selectRange(start, end, focusEditor) {
+    if (focusEditor) editor.focus();
+    editor.setSelectionRange(start, end);
+    scrollToIndex(start);
+  }
+
+  function updateSearch() {
+    const query = searchInput.value;
+    searchMatches = [];
+    searchIndex = -1;
+    if (query === '') {
+      searchCount.textContent = '';
+      return;
+    }
+    const haystack = editor.value.toLowerCase();
+    const needle = query.toLowerCase();
+    let from = 0;
+    while (searchMatches.length < 10000) {
+      const found = haystack.indexOf(needle, from);
+      if (found === -1) break;
+      searchMatches.push(found);
+      from = found + Math.max(1, needle.length);
+    }
+    searchCount.textContent = searchMatches.length === 0
+      ? 'No matches'
+      : searchMatches.length + (searchMatches.length === 1 ? ' match' : ' matches');
+  }
+
+  function jumpSearch(direction) {
+    if (searchInput.value === '') return;
+    if (searchMatches.length === 0) updateSearch();
+    if (searchMatches.length === 0) return;
+    if (searchIndex === -1) {
+      const cursor = editor.selectionStart || 0;
+      if (direction > 0) {
+        searchIndex = searchMatches.findIndex((index) => index >= cursor);
+        if (searchIndex === -1) searchIndex = 0;
+      } else {
+        searchIndex = searchMatches.length - 1;
+        for (let i = searchMatches.length - 1; i >= 0; i--) {
+          if (searchMatches[i] < cursor) { searchIndex = i; break; }
+        }
+      }
+    } else {
+      searchIndex = (searchIndex + direction + searchMatches.length) % searchMatches.length;
+    }
+    const start = searchMatches[searchIndex];
+    selectRange(start, start + searchInput.value.length, false);
+    searchCount.textContent = (searchIndex + 1) + ' of ' + searchMatches.length;
   }
 
   function sendEdit() {
@@ -410,10 +649,13 @@ function getWebviewHtml(webview) {
   }
 
   editor.addEventListener('input', () => {
-    status.textContent = 'Edited, Ctrl+S to save back to .sav';
+    status.textContent = 'Edited, Ctrl+S to save back to the file' + highlightNote;
+    queueRender();
+    if (searchInput.value !== '') updateSearch();
     if (editTimer) clearTimeout(editTimer);
     editTimer = setTimeout(sendEdit, 300);
   });
+  editor.addEventListener('scroll', syncScroll);
   editor.addEventListener('blur', () => {
     if (editTimer) { clearTimeout(editTimer); editTimer = null; }
     sendEdit();
@@ -428,10 +670,43 @@ function getWebviewHtml(webview) {
     }
   });
 
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    }
+  });
+
+  searchInput.addEventListener('input', updateSearch);
+  searchInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      jumpSearch(event.shiftKey ? -1 : 1);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      editor.focus();
+    }
+  });
+
+  propertiesBtn.addEventListener('click', () => {
+    const text = editor.value;
+    const rootIndex = text.indexOf('"root"');
+    let index = rootIndex === -1 ? -1 : text.indexOf('"properties"', rootIndex);
+    if (index === -1) index = text.indexOf('"properties"');
+    if (index === -1) {
+      status.textContent = 'No properties object found in this file.';
+      return;
+    }
+    selectRange(index, index + '"properties"'.length, true);
+    status.textContent = 'Jumped to properties.';
+  });
+
   formatBtn.addEventListener('click', () => {
     try {
       editor.value = JSON.stringify(JSON.parse(editor.value), null, 2) + '\\n';
-      status.textContent = 'Formatted';
+      render();
+      status.textContent = 'Formatted' + highlightNote;
       sendEdit();
     } catch (err) {
       status.textContent = 'Format failed: ' + err.message;
@@ -460,12 +735,13 @@ function getWebviewHtml(webview) {
     if (message.type === 'init') {
       kind = message.kind;
       editable = message.editable;
+      hasError = Boolean(message.error);
       formatLabel.textContent = message.label;
       editor.value = message.text || '';
       editor.readOnly = !editable;
       if (message.warnings) {
         warningsBox.style.display = 'block';
-        warningsBox.textContent = 'uesave warnings (struct types guessed, check Map/Set values):\\n' + message.warnings;
+        warningsBox.textContent = 'uesave warnings (struct types guessed, check Map/Set values, or set savEditor.typeHints):\\n' + message.warnings;
       } else {
         warningsBox.style.display = 'none';
       }
@@ -474,6 +750,7 @@ function getWebviewHtml(webview) {
         errorBox.textContent =
           'Could not decode this file:\\n\\n' + message.error +
           '\\n\\nIf uesave is missing, download it or point the extension at an existing binary. ' +
+          'If this is a Map/Set struct type guess failure, set savEditor.typeHints and reopen the file. ' +
           'Then reopen the file.';
         const downloadBtn = document.createElement('button');
         downloadBtn.textContent = 'Download uesave (release page)';
@@ -484,18 +761,22 @@ function getWebviewHtml(webview) {
         errorBox.appendChild(document.createElement('br'));
         errorBox.appendChild(downloadBtn);
         errorBox.appendChild(locateBtn);
-        editor.style.display = 'none';
+        editorWrap.style.display = 'none';
         status.textContent = 'Decode error, saving disabled';
       } else {
         errorBox.style.display = 'none';
-        editor.style.display = 'block';
-        status.textContent = editable
-          ? 'Decoded automatically, Ctrl+S saves back to .sav'
-          : 'Read-only fallback, saving disabled';
+        editorWrap.style.display = 'flex';
+        render();
+        status.textContent = (editable
+          ? 'Decoded automatically, Ctrl+S saves back to the file'
+          : 'Read-only fallback, saving disabled') + highlightNote;
       }
+      if (searchInput.value !== '') updateSearch();
       refreshButtons();
     } else if (message.type === 'setText') {
       editor.value = message.text;
+      render();
+      if (searchInput.value !== '') updateSearch();
     } else if (message.type === 'saved') {
       status.textContent = message.message;
     }
