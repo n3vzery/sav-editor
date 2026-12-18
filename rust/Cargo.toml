@@ -1,0 +1,23 @@
+[package]
+name = "sav-core"
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+description = "Format core for the SAV Editor extension, compiled to WebAssembly"
+
+[lib]
+name = "sav_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+uesave = "=0.7.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
