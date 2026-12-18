@@ -132,6 +132,69 @@ class SavEditorProvider {
           });
           break;
         }
+        // Clipboard bridge: some webview hosts (rscode) never deliver a
+        // native paste into the textarea, so copy, cut and paste go
+        // through the extension host clipboard instead.
+        case 'pasteRequest': {
+          if (!document.editable || document.error) {
+            document.post({
+              type: 'clipboardError',
+              operation: 'paste',
+              message: document.error
+                ? 'Paste is disabled: this file could not be decoded.'
+                : 'Paste is disabled: this file is read-only.',
+            });
+            break;
+          }
+          try {
+            const text = await vscode.env.clipboard.readText();
+            document.post({ type: 'insertText', text: text || '' });
+          } catch (err) {
+            document.post({
+              type: 'clipboardError',
+              operation: 'paste',
+              message: 'Paste failed: ' + String(err && err.message ? err.message : err),
+            });
+          }
+          break;
+        }
+        case 'copyText': {
+          try {
+            await vscode.env.clipboard.writeText(String(message.text || ''));
+          } catch (err) {
+            document.post({
+              type: 'clipboardError',
+              operation: 'copy',
+              message: 'Copy failed: ' + String(err && err.message ? err.message : err),
+            });
+          }
+          break;
+        }
+        case 'cutText': {
+          if (!document.editable || document.error) {
+            document.post({
+              type: 'clipboardError',
+              operation: 'cut',
+              message: document.error
+                ? 'Cut is disabled: this file could not be decoded.'
+                : 'Cut is disabled: this file is read-only.',
+            });
+            break;
+          }
+          try {
+            await vscode.env.clipboard.writeText(String(message.text || ''));
+            // The webview deletes the selection only after this confirm,
+            // so a failed clipboard write cannot lose the text.
+            document.post({ type: 'cutConfirmed' });
+          } catch (err) {
+            document.post({
+              type: 'clipboardError',
+              operation: 'cut',
+              message: 'Cut failed: ' + String(err && err.message ? err.message : err),
+            });
+          }
+          break;
+        }
         case 'revert':
           await vscode.commands.executeCommand('workbench.action.files.revert');
           break;
@@ -175,7 +238,7 @@ class SavEditorProvider {
 
   async revertCustomDocument(document) {
     try {
-      const decoded = this.decodeFile(document.uri);
+      const decoded = await this.decodeFile(document.uri);
       document.format = decoded.format;
       document.label = decoded.label;
       document.text = decoded.text;
@@ -442,6 +505,11 @@ function getWebviewHtml(webview) {
   let highlightNote = '';
   let searchMatches = [];
   let searchIndex = -1;
+  // Clipboard bridge state: ranges captured at keydown, consumed when the
+  // host answers, so the insert lands where the cursor was.
+  let pendingPastes = [];
+  let pendingCut = null;
+  let bridgePasteAt = 0;
 
   // Above this size the highlight layer is skipped, a multi-megabyte JSON
   // would otherwise re-tokenize on every keystroke and freeze the editor.
@@ -622,6 +690,23 @@ function getWebviewHtml(webview) {
     if (editTimer) { clearTimeout(editTimer); editTimer = null; }
     sendEdit();
   });
+  function insertTextAt(text, range) {
+    const start = Math.min(range ? range.start : editor.selectionStart, editor.value.length);
+    const end = Math.min(range ? range.end : editor.selectionEnd, editor.value.length);
+    editor.focus();
+    editor.setRangeText(text, start, end, 'end');
+    editor.dispatchEvent(new Event('input'));
+  }
+
+  function clipboardBlocked(action) {
+    status.textContent = hasError
+      ? action + ' is disabled: this file could not be decoded.'
+      : action + ' is disabled: this file is read-only.';
+  }
+
+  // Copy, cut and paste go through the extension host clipboard: some
+  // webview hosts (rscode) never deliver a native paste into a textarea.
+  // Scoped to the editor only, the search input keeps native behavior.
   editor.addEventListener('keydown', (event) => {
     if (event.key === 'Tab') {
       event.preventDefault();
@@ -629,7 +714,49 @@ function getWebviewHtml(webview) {
       const end = editor.selectionEnd;
       editor.setRangeText('  ', start, end, 'end');
       editor.dispatchEvent(new Event('input'));
+      return;
     }
+    const mod = (event.ctrlKey || event.metaKey) && !event.altKey;
+    const key = event.key.toLowerCase();
+    const isPaste = (mod && key === 'v') || (event.shiftKey && event.key === 'Insert');
+    const isCopy = (mod && key === 'c') || (mod && event.key === 'Insert');
+    const isCut = (mod && key === 'x') || (event.shiftKey && event.key === 'Delete');
+    if (isPaste) {
+      event.preventDefault();
+      if (!editable || hasError) { clipboardBlocked('Paste'); return; }
+      pendingPastes.push({ start: editor.selectionStart, end: editor.selectionEnd });
+      bridgePasteAt = Date.now();
+      vscode.postMessage({ type: 'pasteRequest' });
+    } else if (isCopy) {
+      if (editor.selectionStart === editor.selectionEnd) return;
+      event.preventDefault();
+      vscode.postMessage({
+        type: 'copyText',
+        text: editor.value.slice(editor.selectionStart, editor.selectionEnd),
+      });
+      status.textContent = 'Copied to clipboard.';
+    } else if (isCut) {
+      if (editor.selectionStart === editor.selectionEnd) return;
+      event.preventDefault();
+      if (!editable || hasError) { clipboardBlocked('Cut'); return; }
+      pendingCut = {
+        start: editor.selectionStart,
+        end: editor.selectionEnd,
+        text: editor.value.slice(editor.selectionStart, editor.selectionEnd),
+      };
+      vscode.postMessage({ type: 'cutText', text: pendingCut.text });
+    }
+  });
+
+  // Native paste fallback for hosts that do deliver it (right-click menu,
+  // middle click). If the bridge already handled this keystroke, the
+  // native event must not insert a second copy.
+  editor.addEventListener('paste', (event) => {
+    event.preventDefault();
+    if (pendingPastes.length > 0 && Date.now() - bridgePasteAt < 2000) return;
+    if (!editable || hasError) { clipboardBlocked('Paste'); return; }
+    const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
+    if (text) insertTextAt(text, null);
   });
 
   document.addEventListener('keydown', (event) => {
@@ -724,6 +851,29 @@ function getWebviewHtml(webview) {
       }
       if (searchInput.value !== '') updateSearch();
       refreshButtons();
+    } else if (message.type === 'insertText') {
+      const range = pendingPastes.shift() || null;
+      if (!editable || hasError) { clipboardBlocked('Paste'); return; }
+      if (!message.text) {
+        status.textContent = 'Clipboard is empty, nothing pasted.';
+        return;
+      }
+      insertTextAt(message.text, range);
+    } else if (message.type === 'cutConfirmed') {
+      if (!pendingCut) return;
+      const cut = pendingCut;
+      pendingCut = null;
+      if (editor.value.slice(cut.start, cut.end) !== cut.text) {
+        status.textContent = 'Cut cancelled: the selection changed.';
+        return;
+      }
+      editor.focus();
+      editor.setRangeText('', cut.start, cut.end, 'end');
+      editor.dispatchEvent(new Event('input'));
+    } else if (message.type === 'clipboardError') {
+      if (message.operation === 'paste') pendingPastes.shift();
+      if (message.operation === 'cut') pendingCut = null;
+      status.textContent = message.message;
     } else if (message.type === 'setText') {
       editor.value = message.text;
       render();

@@ -72,7 +72,20 @@ const vscodeStub = {
     },
     executeCommand: async () => undefined,
   },
-  env: { openExternal: async () => true },
+  env: {
+    openExternal: async () => true,
+    clipboard: {
+      text: '',
+      failRead: false,
+      readText: async () => {
+        if (vscodeStub.env.clipboard.failRead) throw new Error('clipboard unavailable');
+        return vscodeStub.env.clipboard.text;
+      },
+      writeText: async (value) => {
+        vscodeStub.env.clipboard.text = value;
+      },
+    },
+  },
 };
 
 const originalLoad = Module._load;
@@ -170,6 +183,46 @@ async function main() {
   const init = panel.posted.find((m) => m.type === 'init');
   check('init message sent with label', !!init && /GVAS/.test(init.label), init && init.label);
 
+  check(
+    'webview has clipboard bridge handlers',
+    panel.webview.html.includes("type: 'pasteRequest'") &&
+      panel.webview.html.includes("type: 'copyText'") &&
+      panel.webview.html.includes("type: 'cutText'") &&
+      panel.webview.html.includes("message.type === 'insertText'") &&
+      panel.webview.html.includes("message.type === 'cutConfirmed'") &&
+      panel.webview.html.includes("message.type === 'clipboardError'") &&
+      panel.webview.html.includes("addEventListener('paste'")
+  );
+
+  // Clipboard bridge: paste reads host clipboard, copy and cut write it.
+  vscodeStub.env.clipboard.text = '{"pasted": true}';
+  await panel.messageHandler({ type: 'pasteRequest' });
+  const insert = panel.posted.find((m) => m.type === 'insertText');
+  check('pasteRequest posts insertText with clipboard content', !!insert && insert.text === '{"pasted": true}');
+
+  await panel.messageHandler({ type: 'copyText', text: 'copied selection' });
+  check('copyText writes host clipboard', vscodeStub.env.clipboard.text === 'copied selection');
+
+  await panel.messageHandler({ type: 'cutText', text: 'cut selection' });
+  check(
+    'cutText writes clipboard and confirms',
+    vscodeStub.env.clipboard.text === 'cut selection' &&
+      panel.posted.some((m) => m.type === 'cutConfirmed')
+  );
+
+  vscodeStub.env.clipboard.failRead = true;
+  const postedBefore = panel.posted.length;
+  await panel.messageHandler({ type: 'pasteRequest' });
+  const readError = panel.posted.slice(postedBefore).find((m) => m.type === 'clipboardError');
+  check(
+    'clipboard read failure posts exact error, no insert',
+    !!readError &&
+      readError.operation === 'paste' &&
+      /clipboard unavailable/.test(readError.message) &&
+      !panel.posted.slice(postedBefore).some((m) => m.type === 'insertText')
+  );
+  vscodeStub.env.clipboard.failRead = false;
+
   const changes = [];
   provider.onDidChangeCustomDocument((event) => changes.push(event));
   const parsed = JSON.parse(document.text);
@@ -211,6 +264,16 @@ async function main() {
     saveThrew = true;
   }
   check('unknown document save throws', saveThrew);
+
+  const unknownPanel = fakePanel();
+  await provider.resolveCustomEditor(unknownDoc, unknownPanel);
+  await unknownPanel.messageHandler({ type: 'pasteRequest' });
+  await unknownPanel.messageHandler({ type: 'cutText', text: 'nope' });
+  check(
+    'readonly document paste and cut refused with reason',
+    unknownPanel.posted.filter((m) => m.type === 'clipboardError').length === 2 &&
+      unknownPanel.posted.every((m) => m.type !== 'insertText' && m.type !== 'cutConfirmed')
+  );
 
   // Corrupt GVAS: error document with the exact error, not a blank screen.
   const corruptFile = path.join(dir, 'corrupt.sav');
