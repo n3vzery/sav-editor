@@ -3,7 +3,7 @@
 // Smoke test for extension.js with a stubbed vscode module.
 // Verifies activation, custom document open, edit events with undo,
 // save back to binary with backup, unknown fallback, and the
-// missing-uesave error document. It does not test real VSCodium UI.
+// corrupt-GVAS error document. It does not test real editor UI.
 // Run: node test/extension-smoke.js
 
 const fs = require('fs');
@@ -14,7 +14,6 @@ const core = require('../core');
 
 const extensionPath = path.join(__dirname, '..');
 const fixture = fs.readFileSync(path.join(__dirname, 'fixtures', 'PropPack.sav'));
-const uesavePath = core.resolveUesavePath({ extensionPath });
 
 let passed = 0;
 let failed = 0;
@@ -107,7 +106,7 @@ async function main() {
   check('provider registered', capturedProvider !== null);
   check(
     'commands registered',
-    ['savEditor.openAsJson', 'savEditor.openWithHexEditor', 'savEditor.downloadUesave', 'savEditor.locateUesave'].every(
+    ['savEditor.openAsJson', 'savEditor.openWithHexEditor'].every(
       (id) => registeredCommands.includes(id)
     ),
     registeredCommands.join(', ')
@@ -185,7 +184,7 @@ async function main() {
   check('redo reapplies edit', document.text === editedText);
 
   await provider.saveCustomDocument(document);
-  const after = core.decodeBuffer(fs.readFileSync(file), { uesavePath });
+  const after = core.decodeBuffer(fs.readFileSync(file), {});
   const value = JSON.parse(after.text).root.properties.PropList_0[0]
     .PropPosition_7_B8CD81CD4E138D8E06FBBA8056FE4C85_0.Translation_0.x;
   check('save writes edited value to .sav', value === 4242.5, 'Translation x = ' + value);
@@ -213,22 +212,20 @@ async function main() {
   }
   check('unknown document save throws', saveThrew);
 
-  // Missing uesave: error document with instructions, not a blank screen.
-  const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sav-editor-empty-'));
-  extension.activate({ extensionPath: emptyDir, subscriptions: [] });
-  const providerNoBinary = capturedProvider;
-  const savedPath = process.env.PATH;
-  process.env.PATH = '';
-  try {
-    const errorDoc = await providerNoBinary.openCustomDocument(uri, {});
-    check(
-      'missing uesave shows error document',
-      errorDoc.editable === false && /uesave binary not found/.test(errorDoc.error || ''),
-      (errorDoc.error || '').slice(0, 80)
-    );
-  } finally {
-    process.env.PATH = savedPath;
-  }
+  // Corrupt GVAS: error document with the exact error, not a blank screen.
+  const corruptFile = path.join(dir, 'corrupt.sav');
+  fs.writeFileSync(corruptFile, Buffer.from('GVAS' + 'x'.repeat(64)));
+  const errorDoc = await provider.openCustomDocument({ fsPath: corruptFile }, {});
+  check(
+    'corrupt GVAS shows error document',
+    errorDoc.editable === false && /could not decode/.test(errorDoc.error || ''),
+    (errorDoc.error || '').slice(0, 80)
+  );
+  check(
+    'error panel offers no uesave download',
+    !panel.webview.html.includes('Download uesave') &&
+      !panel.webview.html.includes('Locate uesave')
+  );
 
   console.log('');
   console.log('Result: ' + passed + ' passed, ' + failed + ' failed');

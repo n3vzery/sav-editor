@@ -1,6 +1,7 @@
 .tmp/**
 test/**
 scripts/**
+rust/**
 .github/**
 .vscode/**
 .gitignore

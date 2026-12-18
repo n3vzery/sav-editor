@@ -1,7 +1,9 @@
 'use strict';
 
-// SAV Editor: auto-decodes .sav files into editable JSON/text in VSCodium / VS Code.
-// All format logic lives in core.js (no vscode import there, unit tested with Node).
+// SAV Editor: auto-decodes .sav and .save files into editable JSON/text in
+// rscode, VSCodium and VS Code. All format logic lives in the Rust core
+// compiled to WebAssembly (rust/, loaded through core.js); this file is
+// only the extension host shell and the webview UI.
 
 const fs = require('fs');
 const path = require('path');
@@ -9,23 +11,13 @@ const vscode = require('vscode');
 const core = require('./core');
 
 const VIEW_TYPE = 'savEditor.sav';
-const UESAVE_RELEASE_URL = 'https://github.com/trumank/uesave/releases/tag/v0.7.1';
 
 function getSettings() {
   const config = vscode.workspace.getConfiguration('savEditor');
   return {
-    uesavePathSetting: config.get('uesavePath', ''),
     backupOnSave: config.get('backupOnSave', true),
     typeHints: config.get('typeHints', []),
   };
-}
-
-function resolveUesave(context) {
-  const { uesavePathSetting } = getSettings();
-  return core.resolveUesavePath({
-    settingPath: uesavePathSetting || null,
-    extensionPath: context.extensionPath,
-  });
 }
 
 class SavDocument {
@@ -71,11 +63,11 @@ class SavEditorProvider {
     this.onDidChangeCustomDocument = this._onDidChangeCustomDocument.event;
   }
 
-  decodeFile(uri) {
+  async decodeFile(uri) {
+    await core.initCore(this.context.extensionPath);
     const buffer = fs.readFileSync(uri.fsPath);
-    const uesavePath = resolveUesave(this.context);
     const { typeHints } = getSettings();
-    return core.decodeBuffer(buffer, { uesavePath, typeHints });
+    return core.decodeBuffer(buffer, { typeHints });
   }
 
   async openCustomDocument(uri, openContext) {
@@ -85,7 +77,7 @@ class SavEditorProvider {
         const state = JSON.parse(fs.readFileSync(openContext.backupId, 'utf8'));
         let decoded = null;
         try {
-          decoded = this.decodeFile(uri);
+          decoded = await this.decodeFile(uri);
         } catch (_) {
           decoded = null;
         }
@@ -101,7 +93,7 @@ class SavEditorProvider {
     }
 
     try {
-      const decoded = this.decodeFile(uri);
+      const decoded = await this.decodeFile(uri);
       return new SavDocument(uri, decoded, null);
     } catch (err) {
       // Never a blank screen: show the exact error plus how to fix it.
@@ -146,12 +138,6 @@ class SavEditorProvider {
         case 'openHexEditor':
           await openWithHexEditor(document.uri);
           break;
-        case 'downloadUesave':
-          await vscode.env.openExternal(vscode.Uri.parse(UESAVE_RELEASE_URL));
-          break;
-        case 'locateUesave':
-          await locateUesave();
-          break;
       }
     });
   }
@@ -172,11 +158,10 @@ class SavEditorProvider {
       throw new Error('Unknown binary format: saving is disabled for this file.');
     }
     const { backupOnSave, typeHints } = getSettings();
-    const uesavePath = resolveUesave(this.context);
+    await core.initCore(this.context.extensionPath);
     // Throws on any failure; the original file stays untouched in that case,
-    // and VS Code shows the error and keeps the tab dirty.
+    // and the editor shows the error and keeps the tab dirty.
     const result = core.saveFileSafely(destination.fsPath, document.text, document.format, {
-      uesavePath,
       typeHints,
       backup: backupOnSave,
     });
@@ -246,20 +231,10 @@ async function openWithHexEditor(uri) {
   }
 }
 
-async function locateUesave() {
-  const picked = await vscode.window.showOpenDialog({
-    canSelectMany: false,
-    openLabel: 'Use this uesave binary',
-    filters: process.platform === 'win32' ? { Executable: ['exe'] } : {},
-  });
-  if (!picked || picked.length === 0) return;
-  await vscode.workspace
-    .getConfiguration('savEditor')
-    .update('uesavePath', picked[0].fsPath, vscode.ConfigurationTarget.Global);
-  vscode.window.showInformationMessage('SAV Editor: uesave path set to ' + picked[0].fsPath + '. Reopen the .sav file.');
-}
-
 function activate(context) {
+  // Warm up the Rust WASM core so the first file open does not wait on it.
+  // A failure here is not fatal: decode retries and reports the exact error.
+  core.initCore(context.extensionPath).catch(() => {});
   const provider = new SavEditorProvider(context);
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider(VIEW_TYPE, provider, {
@@ -285,21 +260,7 @@ function activate(context) {
     })
   );
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand('savEditor.downloadUesave', async () => {
-      await vscode.env.openExternal(vscode.Uri.parse(UESAVE_RELEASE_URL));
-      vscode.window.showInformationMessage(
-        'Download the uesave build for your platform, extract it, then run "SAV Editor: Locate uesave binary". ' +
-          'The bundled binary normally makes this unnecessary.'
-      );
-    })
-  );
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand('savEditor.locateUesave', async () => {
-      await locateUesave();
-    })
-  );
 }
 
 function deactivate() {}
@@ -742,7 +703,7 @@ function getWebviewHtml(webview) {
       editor.readOnly = !editable;
       if (message.warnings) {
         warningsBox.style.display = 'block';
-        warningsBox.textContent = 'uesave warnings (struct types guessed, check Map/Set values, or set savEditor.typeHints):\\n' + message.warnings;
+        warningsBox.textContent = 'Decode warnings (struct types guessed, check Map/Set values, or set savEditor.typeHints):\\n' + message.warnings;
       } else {
         warningsBox.style.display = 'none';
       }
@@ -750,18 +711,7 @@ function getWebviewHtml(webview) {
         errorBox.style.display = 'block';
         errorBox.textContent =
           'Could not decode this file:\\n\\n' + message.error +
-          '\\n\\nIf uesave is missing, download it or point the extension at an existing binary. ' +
-          'If this is a Map/Set struct type guess failure, set savEditor.typeHints and reopen the file. ' +
-          'Then reopen the file.';
-        const downloadBtn = document.createElement('button');
-        downloadBtn.textContent = 'Download uesave (release page)';
-        downloadBtn.addEventListener('click', () => vscode.postMessage({ type: 'downloadUesave' }));
-        const locateBtn = document.createElement('button');
-        locateBtn.textContent = 'Locate uesave binary';
-        locateBtn.addEventListener('click', () => vscode.postMessage({ type: 'locateUesave' }));
-        errorBox.appendChild(document.createElement('br'));
-        errorBox.appendChild(downloadBtn);
-        errorBox.appendChild(locateBtn);
+          '\\n\\nIf this is a Map/Set struct type guess failure, set savEditor.typeHints and reopen the file.';
         editorWrap.style.display = 'none';
         status.textContent = 'Decode error, saving disabled';
       } else {

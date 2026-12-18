@@ -2,9 +2,7 @@
   "activationEvents": [
     "onCustomEditor:savEditor.sav",
     "onCommand:savEditor.openAsJson",
-    "onCommand:savEditor.openWithHexEditor",
-    "onCommand:savEditor.downloadUesave",
-    "onCommand:savEditor.locateUesave"
+    "onCommand:savEditor.openWithHexEditor"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -28,16 +26,6 @@
         "category": "SAV Editor",
         "command": "savEditor.openWithHexEditor",
         "title": "Open in Hex Editor"
-      },
-      {
-        "category": "SAV Editor",
-        "command": "savEditor.downloadUesave",
-        "title": "Download uesave (open release page)"
-      },
-      {
-        "category": "SAV Editor",
-        "command": "savEditor.locateUesave",
-        "title": "Locate uesave binary"
       }
     ],
     "configuration": {
@@ -49,16 +37,11 @@
         },
         "savEditor.typeHints": {
           "default": [],
-          "description": "Type hints passed to uesave when decoding GVAS, for Map and Set struct types the save file does not store and uesave has to guess. Each entry is one uesave type argument, for example \".EnemiesKilled.Key=Guid\" or \".UnlockedItemSkins.Skins=Guid\". Reopen the file after changing this.",
+          "description": "Type hints passed to the GVAS decoder when decoding, for Map and Set struct types the save file does not store and the decoder has to guess. Each entry is one type argument, for example \".EnemiesKilled.Key=Guid\" or \".UnlockedItemSkins.Skins=Guid\". Reopen the file after changing this.",
           "items": {
             "type": "string"
           },
           "type": "array"
-        },
-        "savEditor.uesavePath": {
-          "default": "",
-          "description": "Path to a uesave binary. Empty means: use the bundled binary for your platform, then search PATH.",
-          "type": "string"
         }
       },
       "title": "SAV Editor"
@@ -93,7 +76,7 @@
       ]
     }
   },
-  "description": "Open .sav and .save files as readable editable JSON or text, with automatic format detection (Unreal GVAS, gzip/zlib wrapped GVAS, JSON, INI, XML) and safe save back to binary.",
+  "description": "Open .sav and .save files as readable editable JSON or text, with automatic format detection (Unreal GVAS, gzip/zlib wrapped GVAS, JSON, INI, XML) and safe save back to binary. Rust core compiled to WebAssembly, no native binaries.",
   "displayName": "SAV Editor: Auto Decode",
   "engines": {
     "vscode": "^1.85.0"
@@ -104,13 +87,16 @@
     "gvas",
     "unreal",
     "save editor",
-    "game save"
+    "game save",
+    "rust",
+    "wasm",
+    "webassembly"
   ],
   "license": "MIT",
   "main": "./extension.js",
   "name": "sav-editor",
   "publisher": "n3vzery",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/n3vzery/sav-editor.git"
@@ -120,8 +106,8 @@
     "url": "https://github.com/n3vzery/sav-editor/issues"
   },
   "scripts": {
-    "fetch-uesave": "node scripts/fetch-uesave.js --platform all",
-    "test": "node test/run-tests.js && node test/extension-smoke.js",
-    "package": "npx --yes @vscode/vsce package"
+    "build-wasm": "node scripts/build-wasm.js",
+    "test": "node scripts/build-wasm.js && node test/run-tests.js && node test/extension-smoke.js",
+    "package": "node scripts/build-wasm.js && npx --yes @vscode/vsce package"
   }
 }
