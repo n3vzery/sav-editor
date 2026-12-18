@@ -244,6 +244,36 @@ check(
   const iconPath = manifest.icon
     ? path.join(extensionPath, manifest.icon)
     : '';
+  const selectors = (manifest.contributes.customEditors[0].selector || []).map(
+    (entry) => entry.filenamePattern
+  );
+  check(
+    'manifest opens .sav and .save files',
+    selectors.includes('*.sav') && selectors.includes('*.save'),
+    selectors.join(', ')
+  );
+  const menuWhens = manifest.contributes.menus['explorer/context'].map((entry) => entry.when);
+  check(
+    'explorer menu covers .save files',
+    menuWhens.every((when) => when.includes('resourceExtname == .save')),
+    menuWhens.join(' | ')
+  );
+  const typeHintsSetting =
+    manifest.contributes.configuration.properties['savEditor.typeHints'];
+  check(
+    'manifest declares typeHints setting',
+    Boolean(typeHintsSetting) &&
+      typeHintsSetting.type === 'array' &&
+      Array.isArray(typeHintsSetting.default) &&
+      typeHintsSetting.default.length === 0 &&
+      typeHintsSetting.description.includes('.EnemiesKilled.Key=Guid')
+  );
+  const changelogPath = path.join(extensionPath, 'CHANGELOG.md');
+  check(
+    'CHANGELOG exists with current version entry',
+    fs.existsSync(changelogPath) &&
+      fs.readFileSync(changelogPath, 'utf8').includes('[' + manifest.version + ']')
+  );
   check(
     'manifest icon file exists',
     Boolean(manifest.icon) &&
@@ -301,6 +331,70 @@ check(
       message.includes('decoded back 2'),
     message
   );
+}
+
+// 13. Type hints: validated, passed to uesave as repeated -t arguments,
+// never through a shell. A fake uesave records its argv to prove it.
+{
+  check(
+    'typeHints args built as repeated -t',
+    JSON.stringify(
+      core.buildToJsonArgs(['.EnemiesKilled.Key=Guid', '.UnlockedItemSkins.Skins=Guid'])
+    ) ===
+      JSON.stringify([
+        'to-json', '-i', '-', '-o', '-',
+        '-t', '.EnemiesKilled.Key=Guid',
+        '-t', '.UnlockedItemSkins.Skins=Guid',
+      ])
+  );
+  check(
+    'empty typeHints add no arguments',
+    JSON.stringify(core.buildToJsonArgs([])) ===
+      JSON.stringify(['to-json', '-i', '-', '-o', '-']) &&
+      JSON.stringify(core.buildToJsonArgs(undefined)) ===
+        JSON.stringify(['to-json', '-i', '-', '-o', '-'])
+  );
+  for (const bad of [[''], ['   '], ['no-equals-sign'], ['.Path = Guid'], ['-t'], [42], 'not-an-array']) {
+    let message = '';
+    try {
+      core.validateTypeHints(bad);
+    } catch (err) {
+      message = err.message;
+    }
+    check(
+      'malformed typeHints rejected: ' + JSON.stringify(bad),
+      /typeHints/.test(message),
+      message
+    );
+  }
+
+  const dir = tempDir();
+  const argvFile = path.join(dir, 'argv.json');
+  const fakeUesave = path.join(dir, 'fake-uesave');
+  fs.writeFileSync(
+    fakeUesave,
+    '#!/usr/bin/env node\n' +
+      'require("fs").writeFileSync(process.env.SAV_TEST_ARGV, JSON.stringify(process.argv.slice(2)));\n' +
+      'process.stdout.write(JSON.stringify({ root: { properties: {} } }));\n'
+  );
+  fs.chmodSync(fakeUesave, 0o755);
+  process.env.SAV_TEST_ARGV = argvFile;
+  try {
+    const dec = core.decodeBuffer(fixture, {
+      uesavePath: fakeUesave,
+      typeHints: ['.EnemiesKilled.Key=Guid'],
+    });
+    const argv = JSON.parse(fs.readFileSync(argvFile, 'utf8'));
+    check(
+      'decode passes typeHints to uesave argv',
+      dec.editable === true &&
+        argv.includes('-t') &&
+        argv[argv.indexOf('-t') + 1] === '.EnemiesKilled.Key=Guid',
+      argv.join(' ')
+    );
+  } finally {
+    delete process.env.SAV_TEST_ARGV;
+  }
 }
 
 console.log('');

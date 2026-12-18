@@ -47,6 +47,14 @@
           "description": "Copy the current file to <file>.bak before replacing it on save.",
           "type": "boolean"
         },
+        "savEditor.typeHints": {
+          "default": [],
+          "description": "Type hints passed to uesave when decoding GVAS, for Map and Set struct types the save file does not store and uesave has to guess. Each entry is one uesave type argument, for example \".EnemiesKilled.Key=Guid\" or \".UnlockedItemSkins.Skins=Guid\". Reopen the file after changing this.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "savEditor.uesavePath": {
           "default": "",
           "description": "Path to a uesave binary. Empty means: use the bundled binary for your platform, then search PATH.",
@@ -62,6 +70,9 @@
         "selector": [
           {
             "filenamePattern": "*.sav"
+          },
+          {
+            "filenamePattern": "*.save"
           }
         ],
         "viewType": "savEditor.sav"
@@ -72,17 +83,17 @@
         {
           "command": "savEditor.openAsJson",
           "group": "navigation",
-          "when": "resourceExtname == .sav"
+          "when": "resourceExtname == .sav || resourceExtname == .save"
         },
         {
           "command": "savEditor.openWithHexEditor",
           "group": "navigation",
-          "when": "resourceExtname == .sav"
+          "when": "resourceExtname == .sav || resourceExtname == .save"
         }
       ]
     }
   },
-  "description": "Open .sav files as readable editable JSON or text, with automatic format detection (Unreal GVAS, gzip/zlib wrapped GVAS, JSON, INI, XML) and safe save back to binary.",
+  "description": "Open .sav and .save files as readable editable JSON or text, with automatic format detection (Unreal GVAS, gzip/zlib wrapped GVAS, JSON, INI, XML) and safe save back to binary.",
   "displayName": "SAV Editor: Auto Decode",
   "engines": {
     "vscode": "^1.85.0"
@@ -99,7 +110,7 @@
   "main": "./extension.js",
   "name": "sav-editor",
   "publisher": "n3vzery",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/n3vzery/sav-editor.git"

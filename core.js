@@ -247,6 +247,43 @@ function runUesave(uesavePath, args, inputBuffer) {
   return { stdout: result.stdout, warnings: stderr };
 }
 
+// Type hints tell uesave the struct type inside Map and Set properties,
+// where the save file itself carries no type context and guessing can fail.
+// Each hint is one argument in uesave syntax, for example
+// ".EnemiesKilled.Key=Guid". Hints are validated here and passed as
+// separate argv entries, never through a shell, so a hint cannot smuggle
+// extra flags or commands.
+const TYPE_HINT_PATTERN = /^\.?[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*=[A-Za-z][A-Za-z0-9_]*$/;
+
+function validateTypeHints(typeHints) {
+  if (typeHints === undefined || typeHints === null) return [];
+  if (!Array.isArray(typeHints)) {
+    throw new Error('savEditor.typeHints must be an array of strings, for example [".EnemiesKilled.Key=Guid"].');
+  }
+  return typeHints.map((hint) => {
+    if (typeof hint !== 'string' || hint.trim() === '') {
+      throw new Error('savEditor.typeHints entries must be non-empty strings, for example ".EnemiesKilled.Key=Guid".');
+    }
+    const trimmed = hint.trim();
+    if (!TYPE_HINT_PATTERN.test(trimmed)) {
+      throw new Error(
+        'Invalid savEditor.typeHints entry "' + hint + '". ' +
+          'Expected uesave syntax like ".EnemiesKilled.Key=Guid": a dotted property path, ' +
+          'an equals sign, and a type name, with no spaces.'
+      );
+    }
+    return trimmed;
+  });
+}
+
+function buildToJsonArgs(typeHints) {
+  const args = ['to-json', '-i', '-', '-o', '-'];
+  for (const hint of validateTypeHints(typeHints)) {
+    args.push('-t', hint);
+  }
+  return args;
+}
+
 // Resolution order: user setting, bundled binary, then PATH.
 function resolveUesavePath(options) {
   const opts = options || {};
@@ -280,7 +317,7 @@ function decodeBuffer(buffer, options) {
 
   if (isGvasKind(format.kind)) {
     const inner = unwrap(buffer, format);
-    const { stdout, warnings } = runUesave(opts.uesavePath, ['to-json', '-i', '-', '-o', '-'], inner);
+    const { stdout, warnings } = runUesave(opts.uesavePath, buildToJsonArgs(opts.typeHints), inner);
     const text = stdout.toString('utf8');
     // Sanity: uesave output must be JSON, otherwise something is very wrong.
     JSON.parse(text);
@@ -517,6 +554,8 @@ module.exports = {
   findFirstDifference,
   saveFileSafely,
   resolveUesavePath,
+  validateTypeHints,
+  buildToJsonArgs,
   formatLabel,
   isGvas,
   isGvasKind,
