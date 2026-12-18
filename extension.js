@@ -393,21 +393,22 @@ function getWebviewHtml(webview) {
     padding: 10px 8px 10px 10px; text-align: right; user-select: none;
     color: var(--vscode-editorLineNumber-foreground, #858585);
     border-right: 1px solid var(--vscode-panel-border);
-    font-family: var(--vscode-editor-font-family, monospace);
-    font-size: var(--vscode-editor-font-size, 13px);
-    line-height: 1.45; white-space: pre;
+    font-family: Consolas, "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "DejaVu Sans Mono", "Courier New", monospace;
+    font-size: 13px; font-weight: 400; letter-spacing: 0;
+    line-height: 1.45; tab-size: 2; white-space: pre;
   }
   #editorStack { position: relative; flex: 1; min-width: 0; }
   #highlight {
-    position: absolute; inset: 0; margin: 0; overflow: hidden;
+    position: absolute; inset: 0; margin: 0; overflow: hidden; z-index: 0;
     pointer-events: none;
-    font-family: var(--vscode-editor-font-family, monospace);
-    font-size: var(--vscode-editor-font-size, 13px);
+    font-family: Consolas, "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "DejaVu Sans Mono", "Courier New", monospace;
+    font-size: 13px; font-weight: 400; letter-spacing: 0;
     line-height: 1.45; tab-size: 2;
   }
   #highlightCode {
     display: block; padding: 10px; white-space: pre;
-    font-family: inherit; font-size: inherit; line-height: inherit;
+    font-family: Consolas, "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "DejaVu Sans Mono", "Courier New", monospace;
+    font-size: 13px; font-weight: 400; letter-spacing: 0; line-height: 1.45; tab-size: 2;
   }
   .tok-key { color: var(--sav-key); }
   .tok-string { color: var(--sav-string); }
@@ -415,18 +416,18 @@ function getWebviewHtml(webview) {
   .tok-literal { color: var(--sav-literal); }
   .tok-punct { color: var(--sav-punct); }
   #editor {
-    position: absolute; inset: 0; width: 100%; height: 100%;
+    position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;
     box-sizing: border-box; resize: none; border: none; outline: none;
     padding: 10px; margin: 0;
     background: transparent;
-    color: var(--vscode-editor-foreground);
-    caret-color: var(--vscode-editor-foreground);
-    font-family: var(--vscode-editor-font-family, monospace);
-    font-size: var(--vscode-editor-font-size, 13px);
+    color: var(--vscode-editor-foreground, #d4d4d4);
+    caret-color: var(--vscode-editor-foreground, #d4d4d4);
+    font-family: Consolas, "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "DejaVu Sans Mono", "Courier New", monospace;
+    font-size: 13px; font-weight: 400; letter-spacing: 0;
     line-height: 1.45; tab-size: 2;
     white-space: pre; overflow: auto;
   }
-  #editor.highlighting { color: transparent; }
+  #editor.highlighting { color: transparent; -webkit-text-fill-color: transparent; }
   #editor::selection { background: var(--vscode-editor-selectionBackground); }
 </style>
 </head>

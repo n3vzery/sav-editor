@@ -140,6 +140,28 @@ async function main() {
       panel.webview.html.includes("default-src 'none'") &&
       /<script nonce="[A-Za-z0-9]{32}">/.test(panel.webview.html)
   );
+  const monoStack =
+    'Consolas, "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "DejaVu Sans Mono", "Courier New", monospace';
+  const cssBlock = (selector) => {
+    const match = panel.webview.html.match(new RegExp('\\' + selector + ' \\{([^}]*)\\}'));
+    return match ? match[1] : '';
+  };
+  check(
+    'editor, highlight, highlight code and gutter use the explicit monospace stack',
+    ['#editor', '#highlight', '#highlightCode', '#gutter'].every((selector) => {
+      const block = cssBlock(selector);
+      return (
+        block.includes('font-family: ' + monoStack + ';') &&
+        block.includes('font-size: 13px;') &&
+        block.includes('line-height: 1.45;')
+      );
+    })
+  );
+  check(
+    'no editor font declaration relies on the vscode editor font variables',
+    !panel.webview.html.includes('var(--vscode-editor-font-family') &&
+      !panel.webview.html.includes('var(--vscode-editor-font-size')
+  );
   check(
     'webview escapes content before highlight innerHTML',
     panel.webview.html.includes('escapeHtml') &&
