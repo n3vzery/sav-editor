@@ -2,6 +2,10 @@
 
 All notable changes to the SAV Editor: Auto Decode extension are documented here.
 
+## [0.2.1] - 2026-12-18
+
+- Fixed the editor font falling back to a proportional UI font when the webview editor font variable was empty or invalid. The editor, syntax highlighting layer and line number gutter now use an explicit monospace stack (Consolas, Cascadia Mono, Cascadia Code, JetBrains Mono, DejaVu Sans Mono, Courier New, monospace) at 13px, identical on every layer so highlighting stays aligned with the text.
+
 ## [0.2.0] - 2026-12-18
 
 - JSON syntax highlighting in the editor, with keys, strings, numbers, booleans and null in distinct colors that follow the light, dark and high contrast themes. Very large files fall back to plain text with a note in the status line instead of freezing.
